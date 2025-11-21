@@ -1,0 +1,2 @@
+MODEL_NAME = "LiquidAI/LFM2-1.2B-RAG"
+DEVICE = "cpu"

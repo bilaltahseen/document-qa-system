@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Q&A</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col items-center py-12 px-4">
+
+    <div class="w-full max-w-3xl bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-blue-600 to-indigo-700 p-8 text-white">
+            <h1 class="text-3xl font-bold mb-2">Document Intelligence</h1>
+            <p class="text-blue-100">Upload a PDF and ask questions instantly.</p>
+        </div>
+
+        <div class="p-8">
+            <!-- Upload Section -->
+            <div id="upload-section" class="mb-8 transition-all duration-300">
+                <label class="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-blue-300 rounded-xl cursor-pointer bg-blue-50 hover:bg-blue-100 transition-colors relative group">
+                    <div class="flex flex-col items-center justify-center pt-5 pb-6 text-blue-600 group-hover:scale-105 transition-transform">
+                        <svg class="w-12 h-12 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                        </svg>
+                        <p class="mb-2 text-sm font-medium"><span class="font-bold">Click to upload</span> or drag and drop</p>
+                        <p class="text-xs text-blue-500">PDF (MAX. 10MB)</p>
+                    </div>
+                    <input id="file-input" type="file" class="hidden" accept=".pdf" />
+                </label>
+                <p id="upload-status" class="mt-4 text-center text-sm font-medium text-slate-500 hidden"></p>
+            </div>
+
+            <!-- QA Section (Hidden initially) -->
+            <div id="qa-section" class="hidden fade-in">
+                <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center text-green-600">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold text-slate-900">Document Ready</h3>
+                            <p id="filename-display" class="text-sm text-slate-500">invoice.pdf</p>
+                        </div>
+                    </div>
+                    <button onclick="resetUpload()" class="text-sm text-slate-400 hover:text-red-500 transition-colors">Change File</button>
+                </div>
+
+                <!-- Chat/QA Area -->
+                <div id="qa-list" class="space-y-6 mb-8 max-h-[500px] overflow-y-auto pr-2">
+                    <!-- QA Items will go here -->
+                </div>
+
+                <!-- Input Area -->
+                <form id="question-form" class="relative">
+                    <input type="text" id="question-input" 
+                        class="w-full pl-5 pr-14 py-4 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all shadow-sm text-slate-700 placeholder-slate-400"
+                        placeholder="Ask a question about the document..." disabled>
+                    <button type="submit" 
+                        class="absolute right-2 top-2 bottom-2 bg-indigo-600 text-white rounded-lg px-4 hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentDocId = null;
+        const fileInput = document.getElementById('file-input');
+        const uploadSection = document.getElementById('upload-section');
+        const qaSection = document.getElementById('qa-section');
+        const uploadStatus = document.getElementById('upload-status');
+        const filenameDisplay = document.getElementById('filename-display');
+        const questionForm = document.getElementById('question-form');
+        const questionInput = document.getElementById('question-input');
+        const qaList = document.getElementById('qa-list');
+
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            uploadStatus.textContent = 'Analyzing document...';
+            uploadStatus.classList.remove('hidden', 'text-red-500');
+            uploadStatus.classList.add('text-blue-500', 'animate-pulse');
+
+            try {
+                const res = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!res.ok) throw new Error(await res.text());
+                
+                const data = await res.json();
+                currentDocId = data.doc_id;
+                filenameDisplay.textContent = data.filename;
+                
+                // Switch views
+                uploadSection.classList.add('hidden');
+                qaSection.classList.remove('hidden');
+                questionInput.disabled = false;
+                questionInput.focus();
+                
+            } catch (err) {
+                uploadStatus.textContent = 'Error: ' + err.message;
+                uploadStatus.classList.remove('text-blue-500', 'animate-pulse');
+                uploadStatus.classList.add('text-red-500');
+            }
+        });
+
+        function resetUpload() {
+            currentDocId = null;
+            qaSection.classList.add('hidden');
+            uploadSection.classList.remove('hidden');
+            fileInput.value = '';
+            uploadStatus.classList.add('hidden');
+            qaList.innerHTML = '';
+        }
+
+        questionForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const question = questionInput.value.trim();
+            if (!question || !currentDocId) return;
+
+            // Add user question
+            addQAItem(question, null);
+            questionInput.value = '';
+            questionInput.disabled = true;
+
+            try {
+                const res = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ doc_id: currentDocId, question })
+                });
+
+                const data = await res.json();
+                
+                if (!res.ok) throw new Error(data.detail || 'Failed to get answer');
+                
+                // Add answer
+                updateLastQAItem(data.answer, data.score);
+                
+            } catch (err) {
+                updateLastQAItem('Error: ' + err.message, 0, true);
+            } finally {
+                questionInput.disabled = false;
+                questionInput.focus();
+            }
+        });
+
+        function addQAItem(question, answer) {
+            const div = document.createElement('div');
+            div.className = 'bg-slate-50 rounded-xl p-4 fade-in border border-slate-100';
+            div.innerHTML = `
+                <p class="font-medium text-slate-900 mb-2">Q: ${question}</p>
+                <div class="answer-container pl-4 border-l-2 border-indigo-200">
+                    ${answer ? `
+                        <p class="text-slate-700 leading-relaxed">${answer}</p>
+                    ` : `
+                        <div class="flex items-center gap-2 text-indigo-600 text-sm">
+                            <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Processing...
+                        </div>
+                    `}
+                </div>
+            `;
+            qaList.appendChild(div);
+            div.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function updateLastQAItem(answer, score, isError = false) {
+            const lastItem = qaList.lastElementChild;
+            const answerContainer = lastItem.querySelector('.answer-container');
+            
+            const scorePercent = Math.round(score * 100);
+            const confidenceHtml = score > 0 ? `<span class="text-xs text-slate-400 mt-2 block">Confidence: ${scorePercent}%</span>` : '';
+
+            answerContainer.innerHTML = `
+                <p class="${isError ? 'text-red-500' : 'text-slate-700'} leading-relaxed">${answer}</p>
+                ${confidenceHtml}
+            `;
+        }
+    </script>
+</body>
+</html>
+
